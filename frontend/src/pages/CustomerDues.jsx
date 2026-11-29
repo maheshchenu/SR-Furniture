@@ -1,3 +1,4 @@
+
 import { useMemo, useState } from "react";
 import { useProducts } from "../context/ProductContext";
 
@@ -35,6 +36,12 @@ function CustomerDues() {
     const grouped = {};
 
     sales.forEach((bill) => {
+      const due = getBalance(bill);
+
+      // Only include bills that still have a pending balance.
+      // Fully paid bills must not increase Total Bill or Total Paid.
+      if (due <= 0) return;
+
       const name = bill.customerName?.trim() || "Walk-in Customer";
       const mobile = bill.customerMobile?.trim() || "";
 
@@ -55,7 +62,6 @@ function CustomerDues() {
       }
 
       const customer = grouped[key];
-      const due = getBalance(bill);
 
       customer.bills.push(bill);
       customer.totalBill += Number(bill.grandTotal || 0);

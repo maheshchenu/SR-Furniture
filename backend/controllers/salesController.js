@@ -627,6 +627,7 @@ const updateBill = async (req, res) => {
 };
 
 // ADD CUSTOMER PAYMENT
+
 const addPayment = async (req, res) => {
   try {
     const { id } = req.params;
@@ -657,12 +658,28 @@ const addPayment = async (req, res) => {
       });
     }
 
-    if (paymentAmount > sale.balanceDue) {
+    // Calculate pending balance from actual bill total and paid amount
+    const grandTotal = Number(sale.grandTotal || 0);
+    const currentPaidAmount = Number(sale.paidAmount || 0);
+
+    const currentBalanceDue = Number(
+      Math.max(0, grandTotal - currentPaidAmount).toFixed(2)
+    );
+
+    if (paymentAmount > currentBalanceDue + 0.009) {
       return res.status(400).json({
         success: false,
-        message: `Maximum pending amount is ₹${sale.balanceDue}`,
+        message: `Maximum pending amount is ₹${currentBalanceDue}`,
       });
     }
+
+    const newPaidAmount = Number(
+      (currentPaidAmount + paymentAmount).toFixed(2)
+    );
+
+    const newBalanceDue = Number(
+      Math.max(0, grandTotal - newPaidAmount).toFixed(2)
+    );
 
     sale.payments.push({
       amount: paymentAmount,
@@ -670,24 +687,26 @@ const addPayment = async (req, res) => {
       date: new Date(),
     });
 
-    sale.paidAmount += paymentAmount;
-    sale.balanceDue = sale.grandTotal - sale.paidAmount;
-    sale.paymentStatus = sale.balanceDue <= 0 ? "Paid" : "Partial";
+    sale.paidAmount = newPaidAmount;
+    sale.balanceDue = newBalanceDue;
+    sale.paymentStatus =
+      newBalanceDue <= 0.009 ? "Paid" : "Partial";
 
     await sale.save();
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Payment added successfully",
       sale,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
   }
 };
+
 
 
 // PERMANENTLY DELETE BILL. Deliberately does not modify product stock.
