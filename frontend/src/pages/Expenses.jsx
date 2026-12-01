@@ -23,22 +23,55 @@ const getTodayDate = () => {
     .slice(0, 10);
 };
 
+// Keep the selected calendar date in the browser's local timezone.
 const getDateOnly = (date) => {
   if (!date) return "";
 
-  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}/.test(date)) {
-    return date.slice(0, 10);
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return date;
   }
 
   const parsedDate = new Date(date);
-
   if (Number.isNaN(parsedDate.getTime())) return "";
 
-  const offset = parsedDate.getTimezoneOffset();
+  const year = parsedDate.getFullYear();
+  const month = String(parsedDate.getMonth() + 1).padStart(2, "0");
+  const day = String(parsedDate.getDate()).padStart(2, "0");
 
-  return new Date(parsedDate.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 10);
+  return `${year}-${month}-${day}`;
+};
+
+const getCurrentTime = () => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(
+    now.getMinutes()
+  ).padStart(2, "0")}`;
+};
+
+// Older records may contain only a date. Display those as 12:00 AM.
+const getTimeOnly = (date) => {
+  if (!date) return "00:00";
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return "00:00";
+  }
+
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return "00:00";
+
+  return `${String(parsedDate.getHours()).padStart(2, "0")}:${String(
+    parsedDate.getMinutes()
+  ).padStart(2, "0")}`;
+};
+
+const formatRowTime = (expense) => {
+  const time = getTimeOnly(expense.date);
+  if (!time) return "-";
+
+  const [hours, minutes] = time.split(":").map(Number);
+  const suffix = hours >= 12 ? "PM" : "AM";
+  const displayHour = hours % 12 || 12;
+
+  return `${displayHour}:${String(minutes).padStart(2, "0")} ${suffix}`;
 };
 
 const inputClass =
@@ -58,13 +91,16 @@ const goldButtonClass =
 const ghostButtonClass =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-[#E6DEC3] bg-white px-5 py-3 text-sm font-bold text-[#003B16] transition duration-200 hover:border-[#DFA900]/60 hover:bg-[#FFF8E1] disabled:cursor-not-allowed disabled:opacity-60";
 
-const initialForm = {
+const createInitialForm = () => ({
   title: "",
   amount: "",
   date: getTodayDate(),
+  time: getCurrentTime(),
   paymentMethod: "Cash",
   note: "",
-};
+});
+
+const initialForm = createInitialForm();
 
 const formatINR = (value) =>
   `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -357,7 +393,7 @@ function Expenses() {
   const currentMonth = today.slice(0, 7);
 
   const [expenses, setExpenses] = useState([]);
-  const [form, setForm] = useState({ ...initialForm });
+  const [form, setForm] = useState(createInitialForm);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
   const [filterMonth, setFilterMonth] = useState("All");
@@ -384,7 +420,8 @@ function Expenses() {
         (data.expenses || []).map((expense) => ({
           ...expense,
           id: expense._id || expense.id,
-          date: getDateOnly(expense.date),
+          // Keep the full timestamp; date and time are both needed for sorting.
+          date: expense.date,
         }))
       );
     } catch (err) {
@@ -485,7 +522,8 @@ function Expenses() {
       !form.title.trim() ||
       !form.amount ||
       Number(form.amount) <= 0 ||
-      !form.date
+      !form.date ||
+      !form.time
     ) {
       alert("Please enter valid expense details.");
       return;
@@ -495,10 +533,20 @@ function Expenses() {
       setSaving(true);
       setError("");
 
+      // Convert the selected local date + time into a timestamp for MongoDB.
+      const expenseDateTime = new Date(
+        `${form.date}T${form.time || "00:00"}:00`
+      );
+
+      if (Number.isNaN(expenseDateTime.getTime())) {
+        alert("Please enter a valid expense date and time.");
+        return;
+      }
+
       const payload = {
         title: form.title.trim(),
         amount: Number(form.amount),
-        date: form.date,
+        date: expenseDateTime.toISOString(),
         paymentMethod: form.paymentMethod,
         note: form.note.trim(),
       };
@@ -523,7 +571,7 @@ function Expenses() {
       );
 
       setEditingId(null);
-      setForm({ ...initialForm, date: getTodayDate() });
+      setForm(createInitialForm());
     } catch (err) {
       const message =
         err.response?.data?.message ||
@@ -543,6 +591,7 @@ function Expenses() {
       title: expense.title || "",
       amount: expense.amount ?? "",
       date: getDateOnly(expense.date) || getTodayDate(),
+      time: getTimeOnly(expense.date),
       paymentMethod: expense.paymentMethod || "Cash",
       note: expense.note || "",
     });
@@ -576,7 +625,7 @@ function Expenses() {
 
       if (editingId === id) {
         setEditingId(null);
-        setForm({ ...initialForm, date: getTodayDate() });
+        setForm(createInitialForm());
       }
 
       alert("Expense deleted successfully!");
@@ -596,7 +645,7 @@ function Expenses() {
   // CANCEL EDIT
   const cancelEdit = () => {
     setEditingId(null);
-    setForm({ ...initialForm, date: getTodayDate() });
+    setForm(createInitialForm());
   };
 
   // SHOW TODAY'S EXPENSES
@@ -623,15 +672,16 @@ function Expenses() {
   // EXPORT FILTERED EXPENSES TO EXCEL-COMPATIBLE CSV
   const exportToExcel = () => {
     const rows = [
-      ["Expense Name", "Date", "Payment Method", "Note", "Amount"],
+      ["Expense Name", "Date", "Time", "Payment Method", "Note", "Amount"],
       ...filteredExpenses.map((expense) => [
         expense.title || "",
         getDateOnly(expense.date),
+        formatRowTime(expense),
         expense.paymentMethod || "",
         expense.note || "",
         Number(expense.amount || 0),
       ]),
-      ["", "", "", "Filtered Total", filteredTotal],
+      ["", "", "", "", "Filtered Total", filteredTotal],
     ];
 
     const csv = rows
@@ -667,13 +717,13 @@ function Expenses() {
     window.print();
   };
 
-  // PRINT ORDER: OLDEST FIRST, LATEST LAST
+  // PRINT ORDER: oldest date first; within the same date, earliest time first.
   const printFilteredExpenses = useMemo(() => {
     return [...filteredExpenses].sort((a, b) => {
-      const dateA = getDateOnly(a.date);
-      const dateB = getDateOnly(b.date);
+      const timeA = new Date(a.date || `${getDateOnly(a.date)}T00:00:00`).getTime();
+      const timeB = new Date(b.date || `${getDateOnly(b.date)}T00:00:00`).getTime();
 
-      return dateA.localeCompare(dateB);
+      return timeA - timeB;
     });
   }, [filteredExpenses]);
 
@@ -981,6 +1031,22 @@ function Expenses() {
 
                       <p className="mt-2 text-[11px] text-[#6B7A6F]">
                         Saved exactly as the date you pick.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Time *</label>
+                      <input
+                        type="time"
+                        className={inputClass}
+                        value={form.time}
+                        onChange={(e) =>
+                          setForm({ ...form, time: e.target.value })
+                        }
+                        required
+                      />
+                      <p className="mt-2 text-[11px] text-[#6B7A6F]">
+                        Enter the expense time (for example, 09:00 AM).
                       </p>
                     </div>
 

@@ -31,51 +31,50 @@ function CustomerDues() {
   const [messages, setMessages] = useState({});
   const [savingPayments, setSavingPayments] = useState({});
 
-  // CUSTOMERS WITH PENDING BALANCES
+  // PENDING BILLS - DISPLAY EACH BILL AS A SEPARATE CARD.
+  // Payment handling and API calls remain unchanged.
   const customers = useMemo(() => {
-    const grouped = {};
+    return sales
+      .map((bill, index) => {
+        const due = getBalance(bill);
 
-    sales.forEach((bill) => {
-      const due = getBalance(bill);
+        // Fully paid bills must not appear in Customer Dues.
+        if (due <= 0) return null;
 
-      // Only include bills that still have a pending balance.
-      // Fully paid bills must not increase Total Bill or Total Paid.
-      if (due <= 0) return;
+        const name = bill.customerName?.trim() || "Walk-in Customer";
+        const mobile = bill.customerMobile?.trim() || "";
+        const billKey =
+          bill.id ?? bill._id ?? bill.billNumber ?? `pending-bill-${index}`;
 
-      const name = bill.customerName?.trim() || "Walk-in Customer";
-      const mobile = bill.customerMobile?.trim() || "";
-
-      const key = mobile
-        ? `mobile-${mobile}`
-        : `name-${name.toLowerCase()}`;
-
-      if (!grouped[key]) {
-        grouped[key] = {
-          key,
+        return {
+          key: String(billKey),
           name,
           mobile,
-          bills: [],
-          totalBill: 0,
-          totalPaid: 0,
-          totalDue: 0,
+          bills: [bill],
+          totalBill: Number(bill.grandTotal || 0),
+          totalPaid: Number(bill.paidAmount || 0),
+          totalDue: due,
         };
-      }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.totalDue - a.totalDue);
+  }, [sales]);
 
-      const customer = grouped[key];
+  // Keep the customer count accurate even though bills are displayed separately.
+  const customersPendingCount = useMemo(() => {
+    const uniqueCustomers = new Set();
 
-      customer.bills.push(bill);
-      customer.totalBill += Number(bill.grandTotal || 0);
-      customer.totalPaid += Number(bill.paidAmount || 0);
-      customer.totalDue += due;
+    sales.forEach((bill) => {
+      if (getBalance(bill) <= 0) return;
 
-      if (!customer.mobile && mobile) {
-        customer.mobile = mobile;
-      }
+      const mobile = bill.customerMobile?.trim() || "";
+      const name = bill.customerName?.trim() || "Walk-in Customer";
+      uniqueCustomers.add(
+        mobile ? `mobile-${mobile}` : `name-${name.toLowerCase()}`
+      );
     });
 
-    return Object.values(grouped)
-      .filter((customer) => customer.totalDue > 0)
-      .sort((a, b) => b.totalDue - a.totalDue);
+    return uniqueCustomers.size;
   }, [sales]);
 
   const filteredCustomers = customers.filter((customer) => {
@@ -215,7 +214,7 @@ function CustomerDues() {
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SummaryCard
           title="Customers Pending"
-          value={customers.length}
+          value={customersPendingCount}
           color="green"
         />
 
@@ -246,7 +245,7 @@ function CustomerDues() {
         />
 
         <p className="mt-2 text-xs text-[#817D70]">
-          Showing {filteredCustomers.length} customers with outstanding balances
+          Showing {filteredCustomers.length} individual bills with outstanding balances
         </p>
       </div>
 
@@ -301,10 +300,7 @@ function CustomerDues() {
                       </p>
 
                       <p className="mt-1 text-xs font-medium text-[#A8790B]">
-                        {customer.bills.filter(
-                          (bill) => getBalance(bill) > 0
-                        ).length}{" "}
-                        pending bills
+                        1 pending bill
                       </p>
                     </div>
                   </div>
