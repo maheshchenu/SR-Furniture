@@ -141,6 +141,26 @@ function printSection(sectionId, title) {
   };
 }
 
+// Bill item profits are stored before bill-level discount.
+// Always derive net bill profit from item data so old bills with stale
+// totalProfit values are also reported correctly.
+const getBillNetProfit = (bill) => {
+  const grossItemProfit = (bill.items || []).reduce((total, item) => {
+    const quantity = Number(item.quantity || 0);
+    const sellingPrice = Number(item.sellingPrice || 0);
+    const purchasePrice = Number(item.purchasePrice || 0);
+    const calculatedProfit = (sellingPrice - purchasePrice) * quantity;
+    const itemProfit =
+      item.profit !== undefined && item.profit !== null
+        ? Number(item.profit)
+        : calculatedProfit;
+
+    return total + (Number.isFinite(itemProfit) ? itemProfit : 0);
+  }, 0);
+
+  return Number((grossItemProfit - Number(bill.discount || 0)).toFixed(2));
+};
+
 // Same formula the report already used inline for a bill's balance
 const getBalance = (bill) =>
   bill.balanceDue ??
@@ -507,7 +527,7 @@ function Reports() {
   const totalProfit = useMemo(
     () =>
       filteredSales.reduce(
-        (sum, bill) => sum + Number(bill.totalProfit || 0),
+        (sum, bill) => sum + getBillNetProfit(bill),
         0
       ),
     [filteredSales]
@@ -602,7 +622,7 @@ function Reports() {
         bill.grandTotal || 0,
         bill.paidAmount || 0,
         balance,
-        bill.totalProfit || 0,
+        getBillNetProfit(bill),
         bill.paymentStatus || "",
       ];
     }),
@@ -797,7 +817,7 @@ function Reports() {
           Number(bill.grandTotal || 0).toFixed(2),
           Number(bill.paidAmount || 0).toFixed(2),
           Number(balance || 0).toFixed(2),
-          Number(bill.totalProfit || 0).toFixed(2),
+          getBillNetProfit(bill).toFixed(2),
         ];
       }),
       theme: "grid",
@@ -908,7 +928,7 @@ function Reports() {
     sales.forEach((bill) => {
       if (inRange(getLocalDate(bill.date))) {
         s += Number(bill.grandTotal || 0);
-        p += Number(bill.totalProfit || 0);
+        p += getBillNetProfit(bill);
       }
     });
     expenses.forEach((x) => {
@@ -963,7 +983,7 @@ function Reports() {
       const i = index.get(keyOf(getLocalDate(bill.date)));
       if (i === undefined) return;
       buckets[i].sales += Number(bill.grandTotal || 0);
-      buckets[i].profit += Number(bill.totalProfit || 0);
+      buckets[i].profit += getBillNetProfit(bill);
       buckets[i].bills += 1;
     });
     filteredExpenses.forEach((x) => {
@@ -1099,7 +1119,7 @@ function Reports() {
           total: acc.total + Number(bill.grandTotal || 0),
           paid: acc.paid + Number(bill.paidAmount || 0),
           balance: acc.balance + Number(getBalance(bill) || 0),
-          profit: acc.profit + Number(bill.totalProfit || 0),
+          profit: acc.profit + getBillNetProfit(bill),
         }),
         { items: 0, total: 0, paid: 0, balance: 0, profit: 0 }
       ),
@@ -1600,7 +1620,7 @@ function Reports() {
                             <td className="p-3.5 font-black tabular-nums">{formatCurrency(bill.grandTotal)}</td>
                             <td className="p-3.5 font-semibold tabular-nums text-[#176332]">{formatCurrency(bill.paidAmount)}</td>
                             <td className="p-3.5 font-semibold tabular-nums text-[#8B6800]">{formatCurrency(balance)}</td>
-                            <td className="p-3.5 font-black tabular-nums text-[#176332]">{formatCurrency(bill.totalProfit)}</td>
+                            <td className="p-3.5 font-black tabular-nums text-[#176332]">{formatCurrency(getBillNetProfit(bill))}</td>
                             <td className="p-3.5">
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F6F1DF] px-2.5 py-1 text-[11px] font-extrabold text-[#405344]">
                                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: statusColor(status) }} />

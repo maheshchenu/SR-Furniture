@@ -550,6 +550,7 @@ function Sales() {
     });
   }, [sales]);
 
+
   const totalSoldItems = useMemo(
     () =>
       sales.reduce(
@@ -621,6 +622,30 @@ function Sales() {
         .some((value) => String(value).toLowerCase().includes(term));
     });
   }, [sortedSales, historySearch, statusFilter, fromDate, toDate]);
+
+  // Print only the bills currently visible in Sales History after all filters.
+  // Keep chronological order (oldest date/time first) for the printed report.
+  const chronologicalFilteredSales = useMemo(() => {
+    return [...filteredSales].sort((a, b) => {
+      const dateA = getBillDateKey(a);
+      const dateB = getBillDateKey(b);
+
+      if (dateA !== dateB) {
+        if (!dateA) return 1;
+        if (!dateB) return -1;
+        return dateA.localeCompare(dateB);
+      }
+
+      const getCreatedTime = (bill) => {
+        const raw = bill.createdAt || bill.date;
+        if (!raw) return 0;
+        const timestamp = new Date(raw).getTime();
+        return Number.isNaN(timestamp) ? 0 : timestamp;
+      };
+
+      return getCreatedTime(a) - getCreatedTime(b);
+    });
+  }, [filteredSales]);
 
   const resetFromCompany = () => {
     setCompanySearch("");
@@ -1076,7 +1101,7 @@ function Sales() {
 
   // Print every customer bill and every product in the sales history.
   const printAllSalesReport = () => {
-    if (!chronologicalSales.length) {
+    if (!chronologicalFilteredSales.length) {
       setMessage("There are no sales bills available to print.");
       return;
     }
@@ -1362,7 +1387,8 @@ function Sales() {
         @media print {
           @page {
             size: A4 portrait;
-            margin: 8mm;
+            /* The customer bill is already sized to a complete 210mm x 297mm A4 sheet. */
+            margin: 0;
           }
 
           .sales-root {
@@ -1648,8 +1674,9 @@ function Sales() {
             width: 210mm !important;
             height: 297mm !important;
             min-height: 297mm !important;
+            max-height: 297mm !important;
             margin: 0 !important;
-            padding: 15mm !important;
+            padding: 5mm 10mm 8mm !important;
             box-sizing: border-box !important;
             border-radius: 0 !important;
             overflow: hidden !important;
@@ -1673,6 +1700,22 @@ function Sales() {
           body.print-customer .no-print,
           body.print-business .no-print {
             display: none !important;
+          }
+
+          /* Reduce unused space above the customer bill and compact the notes area. */
+          body.print-customer .customer-print .relative.z-10 {
+            margin-top: 0 !important;
+          }
+
+          body.print-customer .bill-additional-notes {
+            margin-top: 3mm !important;
+            padding: 2mm 3mm !important;
+            font-size: 8pt !important;
+            line-height: 1.15 !important;
+          }
+
+          body.print-customer .bill-additional-notes .bill-note-line {
+            margin-top: 3mm !important;
           }
 
           /* Keep the two most important bill amounts clearly readable on paper. */
@@ -2785,18 +2828,18 @@ function Sales() {
               <div className="text-right">
                 <h2 className="text-lg font-extrabold">SALES REPORT</h2>
                 <p className="text-xs">Printed: {new Date().toLocaleDateString("en-IN")}</p>
-                <p className="text-xs">Total Bills: {chronologicalSales.length}</p>
+                <p className="text-xs">Total Bills: {chronologicalFilteredSales.length}</p>
               </div>
             </div>
           </div>
 
           <div className="sales-report-summary mb-4">
-            <div><span>Total Bills</span><strong>{chronologicalSales.length}</strong></div>
-            <div><span>Total Sales</span><strong>{money(chronologicalSales.reduce((sum, bill) => sum + getBillTotal(bill), 0))}</strong></div>
-            <div><span>Total Pending</span><strong>{money(chronologicalSales.reduce((sum, bill) => sum + getBillBalance(bill), 0))}</strong></div>
+            <div><span>Total Bills</span><strong>{chronologicalFilteredSales.length}</strong></div>
+            <div><span>Total Sales</span><strong>{money(chronologicalFilteredSales.reduce((sum, bill) => sum + getBillTotal(bill), 0))}</strong></div>
+            <div><span>Total Pending</span><strong>{money(chronologicalFilteredSales.reduce((sum, bill) => sum + getBillBalance(bill), 0))}</strong></div>
           </div>
 
-          {chronologicalSales.map((bill, billIndex) => {
+          {chronologicalFilteredSales.map((bill, billIndex) => {
             const reportItems = Array.isArray(bill.items) ? bill.items : [];
             const reportSubtotal = Number(
               bill.subtotal ??
@@ -3112,6 +3155,23 @@ function BillHeader({ bill, showGST = true }) {
 }
 
 
+function getBillNetProfit(bill) {
+  const grossItemProfit = (bill.items || []).reduce((total, item) => {
+    const quantity = Number(item.quantity || 0);
+    const sellingPrice = Number(item.sellingPrice || 0);
+    const purchasePrice = Number(item.purchasePrice || 0);
+    const calculatedProfit = (sellingPrice - purchasePrice) * quantity;
+    const itemProfit =
+      item.profit !== undefined && item.profit !== null
+        ? Number(item.profit)
+        : calculatedProfit;
+
+    return total + (Number.isFinite(itemProfit) ? itemProfit : 0);
+  }, 0);
+
+  return Number((grossItemProfit - Number(bill.discount || 0)).toFixed(2));
+}
+
 function BillTable({ bill, showGST = true }) {
   const items = bill.items || [];
 
@@ -3138,21 +3198,8 @@ function BillTable({ bill, showGST = true }) {
   const paid = Number(bill.paidAmount || 0);
   const balance = showGST ? Number(bill.balanceDue ?? bill.balance ?? Math.max(0, grandTotal - paid)) : Math.max(0, grandTotal - paid);
 
-  const totalProfit = Number(
-    bill.totalProfit ??
-      items.reduce(
-        (total, item) =>
-          total +
-          Number(
-            item.profit ??
-              (Number(item.sellingPrice || 0) -
-                Number(item.purchasePrice || 0)) *
-                Number(item.quantity || 0)
-          ),
-        0
-      ) -
-        discount
-  );
+  // Do not trust stale stored bill.totalProfit; recalculate for old and new bills.
+  const totalProfit = getBillNetProfit(bill);
 
   return (
     <div className="relative z-10">
@@ -3259,12 +3306,12 @@ function BillTable({ bill, showGST = true }) {
 
       {/* Additional customer notes space */}
       {(!showGST) && (
-        <div className="mt-6 rounded-xl border border-dashed border-[#003B22] bg-white/60 px-4 pb-3 pt-3 text-xs">
+        <div className="bill-additional-notes mt-6 rounded-xl border border-dashed border-[#003B22] bg-white/60 px-4 pb-3 pt-3 text-xs">
           <p className="font-bold text-[#003B22]">Additional Notes:</p>
 
-          <div className="mt-7 border-b border-gray-400" />
-          <div className="mt-7 border-b border-gray-400" />
-          <div className="mt-7 border-b border-gray-400" />
+          <div className="bill-note-line mt-7 border-b border-gray-400" />
+          <div className="bill-note-line mt-7 border-b border-gray-400" />
+          <div className="bill-note-line mt-7 border-b border-gray-400" />
         </div>
       )}
 

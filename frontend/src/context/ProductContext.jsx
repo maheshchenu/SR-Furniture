@@ -76,10 +76,31 @@ const mapProduct = (product) => ({
   })),
 });
 
+// Recalculate bill-level net profit from the saved item-level profits.
+// Item profit is stored before bill discount, so deduct the bill discount once.
+// This also corrects historical bills whose stored totalProfit is outdated.
+const calculateSaleNetProfit = (sale) => {
+  const grossItemProfit = (sale.items || []).reduce((total, item) => {
+    const quantity = Number(item.quantity || 0);
+    const sellingPrice = Number(item.sellingPrice || 0);
+    const purchasePrice = Number(item.purchasePrice || 0);
+    const calculatedProfit = (sellingPrice - purchasePrice) * quantity;
+    const itemProfit =
+      item.profit !== undefined && item.profit !== null
+        ? Number(item.profit)
+        : calculatedProfit;
+
+    return total + (Number.isFinite(itemProfit) ? itemProfit : 0);
+  }, 0);
+
+  return Number((grossItemProfit - Number(sale.discount || 0)).toFixed(2));
+};
+
 // MAP SALE DATA
 const mapSale = (sale) => ({
   ...sale,
   id: sale._id || sale.id,
+  totalProfit: calculateSaleNetProfit(sale),
 
   items: (sale.items || []).map((item) => ({
     ...item,
