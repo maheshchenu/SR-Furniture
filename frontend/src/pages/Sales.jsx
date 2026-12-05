@@ -1473,7 +1473,8 @@ function Sales() {
             display: block !important;
             position: absolute !important;
             top: 0 !important;
-            left: 0 !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
             width: 194mm !important;
             max-width: 194mm !important;
             min-height: 0 !important;
