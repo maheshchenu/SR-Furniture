@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 const Sale = require("../models/Sale");
 const Product = require("../models/Product");
@@ -189,7 +190,7 @@ const createBill = async (req, res) => {
           const { sizeId } = item;
 
           if (!sizeId || !mongoose.Types.ObjectId.isValid(sizeId)) {
-            throw new Error(`Please select a Size/Type for ${product.name}`);
+            throw new Error("Please select a valid Size/Type");
           }
 
           size = product.sizes.id(sizeId);
@@ -199,56 +200,74 @@ const createBill = async (req, res) => {
           }
 
           availableStock = Number(size.quantity || 0);
-          sizeName = size.name || "";
-          mrp = Number(size.mrp || 0);
-          purchasePrice = Number(size.purchasePrice || 0);
+          sizeName = size.sizeName || size.name || "";
 
+          if (availableStock < qty) {
+            throw new Error(
+              `Insufficient stock for ${product.name} - ${sizeName}. Available: ${availableStock}`
+            );
+          }
+
+          size.quantity -= qty;
+
+          variantName = sizeName;
+          mrp = Number(size.mrp ?? product.mrp ?? 0);
+          purchasePrice = Number(
+            size.purchasePrice ?? product.purchasePrice ?? 0
+          );
         } else if (product.variants && product.variants.length > 0) {
-          // Legacy products remain sellable; new products never create this level.
-          const { variantId } = item;
-
           if (!variantId || !mongoose.Types.ObjectId.isValid(variantId)) {
-            throw new Error(`Please select a legacy variant for ${product.name}`);
+            throw new Error("Please select a valid product variant");
           }
 
           variant = product.variants.id(variantId);
 
           if (!variant) {
-            throw new Error("Selected legacy variant not found");
+            throw new Error("Selected variant not found");
           }
 
           availableStock = Number(variant.quantity || 0);
-          variantName = variant.name || "";
-          mrp = Number(variant.mrp || 0);
-          purchasePrice = Number(variant.purchasePrice || 0);
 
+          if (availableStock < qty) {
+            throw new Error(
+              `Insufficient stock for ${product.name}. Available: ${availableStock}`
+            );
+          }
+
+          variant.quantity -= qty;
+
+          variantName = variant.name || "";
+          color = variant.color || "";
+
+          mrp = Number(variant.mrp ?? product.mrp ?? 0);
+          purchasePrice = Number(
+            variant.purchasePrice ?? product.purchasePrice ?? 0
+          );
         } else {
           availableStock = Number(product.quantity || 0);
-        }
 
-        if (availableStock < qty) {
-          throw new Error(
-            `Insufficient stock for ${product.name}. Available: ${availableStock}`
-          );
+          if (availableStock < qty) {
+            throw new Error(
+              `Insufficient stock for ${product.name}. Available: ${availableStock}`
+            );
+          }
+
+          product.quantity -= qty;
         }
 
         const price = Number(sellingPrice);
 
-        if (!Number.isFinite(price) || price <= 0) {
-          throw new Error(`Invalid selling price for ${product.name}`);
+        // SELLING PRICE: ZERO IS ALLOWED
+        if (!Number.isFinite(price) || price < 0) {
+          throw new Error(
+            `Invalid selling price for ${product.name}. Price cannot be negative.`
+          );
         }
 
-        const totalAmount = price * qty;
-        const profit = (price - purchasePrice) * qty;
-
-        if (size) size.quantity -= qty;
-        else if (variant) variant.quantity -= qty;
-        else product.quantity -= qty;
-
-        product.markModified("sizes");
-        product.markModified("variants");
-
-        await product.save({ session });
+        const totalAmount = Number((price * qty).toFixed(2));
+        const profit = Number(
+          ((price - purchasePrice) * qty).toFixed(2)
+        );
 
         subtotal += totalAmount;
         totalItems += qty;
@@ -257,103 +276,98 @@ const createBill = async (req, res) => {
         billItems.push({
           productId: product._id,
           productName: product.name,
-          category: product.category,
-          sizeId: size ? size._id : null,
+          category: product.category || "",
+          sizeId: size?._id || null,
           sizeName,
-          variantId: variant ? variant._id : null,
+          variantId: variant?._id || null,
           variantName,
           color,
-          warranty: String(size?.warranty ?? item.warranty ?? ""),
+          warranty: product.warranty || "",
           quantity: qty,
           mrp,
           purchasePrice,
           sellingPrice: price,
           totalAmount,
           profit,
-          availableStock: availableStock - qty,
+          availableStock: Math.max(0, availableStock - qty),
         });
+
+        await product.save({ session });
       }
+
+      subtotal = Number(subtotal.toFixed(2));
 
       if (discountValue > subtotal) {
         throw new Error("Discount cannot be greater than subtotal");
       }
 
-      const taxableAmount = subtotal - discountValue;
-      const isInterState = !String(placeOfSupply).toLowerCase().includes("andhra");
+      const taxableAmount = Number(
+        Math.max(0, subtotal - discountValue).toFixed(2)
+      );
 
-      const totalGST = taxableAmount * gstValue / 100;
-      const cgstAmount = isInterState ? 0 : totalGST / 2;
-      const sgstAmount = isInterState ? 0 : totalGST / 2;
-      const igstAmount = isInterState ? totalGST : 0;
+      const gstTotal = Number(
+        (taxableAmount * gstValue / 100).toFixed(2)
+      );
 
-      const grandTotal = Number((taxableAmount + totalGST).toFixed(2));
+      const cgstAmount = Number((gstTotal / 2).toFixed(2));
+      const sgstAmount = Number((gstTotal - cgstAmount).toFixed(2));
 
-      if (paidValue > grandTotal) {
-        throw new Error("Paid amount cannot be greater than bill total");
+      const grandTotal = Number(
+        (taxableAmount + gstTotal).toFixed(2)
+      );
+
+      // PAYMENT VALIDATION
+      if (paidValue > grandTotal + 0.009) {
+        throw new Error(
+          "Paid amount cannot be greater than bill total"
+        );
       }
 
-      const balanceDue = grandTotal - paidValue;
+      const balanceDue = Number(
+        Math.max(0, grandTotal - paidValue).toFixed(2)
+      );
 
-      const sale = new Sale({
-        // Keep MongoDB's automatic _id unchanged
+      const newSale = new Sale({
         billNumber: manualBillNumber,
-        customerName,
-        customerMobile,
+        customerName: String(customerName || "").trim(),
+        customerMobile: String(customerMobile || "").trim(),
         items: billItems,
         totalItems,
         subtotal,
         discount: discountValue,
+        grandTotal,
+        paidAmount: paidValue,
+        balanceDue,
+        paymentStatus: balanceDue <= 0.009 ? "Paid" : "Partial",
+        payments: [],
         gstRate: gstValue,
         taxableAmount,
         cgstAmount,
         sgstAmount,
-        igstAmount,
+        igstAmount: 0,
         placeOfSupply,
-        grandTotal,
-        paidAmount: paidValue,
-        balanceDue,
-        paymentStatus: balanceDue > 0 ? "Partial" : "Paid",
-        payments:
-          paidValue > 0
-            ? [
-                {
-                  amount: paidValue,
-                  note: "Initial payment",
-                  date: new Date(),
-                },
-              ]
-            : [],
-
-        // BILL DISCOUNT DEDUCTED FROM TOTAL PROFIT
-        totalProfit: Number((totalProfit - discountValue).toFixed(2)),
-
+        totalProfit: Number(
+          (totalProfit - discountValue).toFixed(2)
+        ),
         date: billDate,
       });
 
-      await sale.save({ session });
-      createdSale = sale;
+      await newSale.save({ session });
+
+      createdSale = newSale;
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Bill created successfully",
       sale: createdSale,
     });
 
   } catch (error) {
-    // MongoDB UNIQUE INDEX: handles duplicate requests safely,
-    // including two requests arriving at nearly the same time.
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: "This bill number already exists. Please enter a unique bill number.",
-      });
-    }
-
     const statusCode =
-      error.message?.includes("already exists") ? 409 : 400;
+      error.code === 11000 ? 409 : 400;
 
-    res.status(statusCode).json({
+    return res.status(statusCode).json({
       success: false,
       message: error.message,
     });
@@ -363,10 +377,7 @@ const createBill = async (req, res) => {
   }
 };
 
-
-// EDIT EXISTING BILL
-// Stock is restored from the old bill and deducted for the edited bill
-// inside one MongoDB transaction, so a failed edit cannot leave partial stock changes.
+// UPDATE BILL
 const updateBill = async (req, res) => {
   const session = await mongoose.startSession();
 
@@ -486,9 +497,7 @@ const updateBill = async (req, res) => {
             );
           }
 
-          size.quantity =
-            Number(size.quantity || 0) + Number(oldItem.quantity || 0);
-
+          size.quantity += oldItem.quantity;
         } else if (oldItem.variantId) {
           const variant = product.variants.id(oldItem.variantId);
 
@@ -498,29 +507,21 @@ const updateBill = async (req, res) => {
             );
           }
 
-          variant.quantity =
-            Number(variant.quantity || 0) + Number(oldItem.quantity || 0);
-
+          variant.quantity += oldItem.quantity;
         } else {
-          product.quantity =
-            Number(product.quantity || 0) + Number(oldItem.quantity || 0);
+          product.quantity += oldItem.quantity;
         }
-
-        product.markModified("sizes");
-        product.markModified("variants");
 
         await product.save({ session });
       }
 
-      // 2. Validate edited products and deduct the new quantities.
       let subtotal = 0;
       let totalItems = 0;
       let totalProfit = 0;
-
       const billItems = [];
 
       for (const item of items) {
-        const { productId, quantity, sellingPrice } = item;
+        const { productId, variantId, quantity, sellingPrice } = item;
 
         if (
           !mongoose.Types.ObjectId.isValid(productId) ||
@@ -543,75 +544,93 @@ const updateBill = async (req, res) => {
         let availableStock = 0;
         let variantName = "";
         let sizeName = "";
-
-        const color = String(item.color || "");
-
+        let color = "";
         let mrp = Number(product.mrp || 0);
         let purchasePrice = Number(product.purchasePrice || 0);
 
         if (product.sizes && product.sizes.length > 0) {
-          const sizeId = item.sizeId;
+          const { sizeId } = item;
 
           if (!sizeId || !mongoose.Types.ObjectId.isValid(sizeId)) {
-            throw new Error(`Please select a Size/Type for ${product.name}`);
+            throw new Error("Please select a valid Size/Type");
           }
 
           size = product.sizes.id(sizeId);
 
           if (!size) {
-            throw new Error(`Selected Size/Type not found for ${product.name}`);
+            throw new Error("Selected Size/Type not found");
           }
 
           availableStock = Number(size.quantity || 0);
-          sizeName = size.name || "";
-          mrp = Number(size.mrp || 0);
-          purchasePrice = Number(size.purchasePrice || 0);
 
+          if (availableStock < qty) {
+            throw new Error(
+              `Insufficient stock for ${product.name}. Available: ${availableStock}`
+            );
+          }
+
+          size.quantity -= qty;
+
+          sizeName = size.sizeName || size.name || "";
+          variantName = sizeName;
+
+          mrp = Number(size.mrp ?? product.mrp ?? 0);
+          purchasePrice = Number(
+            size.purchasePrice ?? product.purchasePrice ?? 0
+          );
         } else if (product.variants && product.variants.length > 0) {
-          const variantId = item.variantId;
-
           if (!variantId || !mongoose.Types.ObjectId.isValid(variantId)) {
-            throw new Error(`Please select a legacy variant for ${product.name}`);
+            throw new Error("Please select a valid product variant");
           }
 
           variant = product.variants.id(variantId);
 
           if (!variant) {
-            throw new Error(`Selected legacy variant not found for ${product.name}`);
+            throw new Error("Selected variant not found");
           }
 
           availableStock = Number(variant.quantity || 0);
-          variantName = variant.name || "";
-          mrp = Number(variant.mrp || 0);
-          purchasePrice = Number(variant.purchasePrice || 0);
 
+          if (availableStock < qty) {
+            throw new Error(
+              `Insufficient stock for ${product.name}. Available: ${availableStock}`
+            );
+          }
+
+          variant.quantity -= qty;
+
+          variantName = variant.name || "";
+          color = variant.color || "";
+
+          mrp = Number(variant.mrp ?? product.mrp ?? 0);
+          purchasePrice = Number(
+            variant.purchasePrice ?? product.purchasePrice ?? 0
+          );
         } else {
           availableStock = Number(product.quantity || 0);
-        }
 
-        if (availableStock < qty) {
-          throw new Error(
-            `Insufficient stock for ${product.name}. Available: ${availableStock}`
-          );
+          if (availableStock < qty) {
+            throw new Error(
+              `Insufficient stock for ${product.name}. Available: ${availableStock}`
+            );
+          }
+
+          product.quantity -= qty;
         }
 
         const price = Number(sellingPrice);
 
-        if (!Number.isFinite(price) || price <= 0) {
-          throw new Error(`Invalid selling price for ${product.name}`);
+        // SELLING PRICE: ZERO IS ALLOWED
+        if (!Number.isFinite(price) || price < 0) {
+          throw new Error(
+            `Invalid selling price for ${product.name}. Price cannot be negative.`
+          );
         }
 
         const totalAmount = Number((price * qty).toFixed(2));
-        const profit = Number(((price - purchasePrice) * qty).toFixed(2));
-
-        if (size) size.quantity -= qty;
-        else if (variant) variant.quantity -= qty;
-        else product.quantity -= qty;
-
-        product.markModified("sizes");
-        product.markModified("variants");
-
-        await product.save({ session });
+        const profit = Number(
+          ((price - purchasePrice) * qty).toFixed(2)
+        );
 
         subtotal += totalAmount;
         totalItems += qty;
@@ -620,78 +639,75 @@ const updateBill = async (req, res) => {
         billItems.push({
           productId: product._id,
           productName: product.name,
-          category: product.category,
-          sizeId: size ? size._id : null,
+          category: product.category || "",
+          sizeId: size?._id || null,
           sizeName,
-          variantId: variant ? variant._id : null,
+          variantId: variant?._id || null,
           variantName,
           color,
-          warranty: String(size?.warranty ?? item.warranty ?? ""),
+          warranty: product.warranty || "",
           quantity: qty,
           mrp,
           purchasePrice,
           sellingPrice: price,
           totalAmount,
           profit,
-          availableStock: availableStock - qty,
+          availableStock: Math.max(0, availableStock - qty),
         });
+
+        await product.save({ session });
       }
+
+      subtotal = Number(subtotal.toFixed(2));
 
       if (discountValue > subtotal) {
         throw new Error("Discount cannot be greater than subtotal");
       }
 
-      const taxableAmount = subtotal - discountValue;
+      const taxableAmount = Number(
+        Math.max(0, subtotal - discountValue).toFixed(2)
+      );
 
-      const isInterState = !String(placeOfSupply).toLowerCase().includes("andhra");
+      const gstTotal = Number(
+        (taxableAmount * gstValue / 100).toFixed(2)
+      );
 
-      const totalGST = taxableAmount * gstValue / 100;
+      const cgstAmount = Number((gstTotal / 2).toFixed(2));
+      const sgstAmount = Number((gstTotal - cgstAmount).toFixed(2));
 
-      const cgstAmount = isInterState ? 0 : totalGST / 2;
-      const sgstAmount = isInterState ? 0 : totalGST / 2;
-      const igstAmount = isInterState ? totalGST : 0;
+      const grandTotal = Number(
+        (taxableAmount + gstTotal).toFixed(2)
+      );
 
-      const grandTotal = Number((taxableAmount + totalGST).toFixed(2));
+      const requestedPaid =
+        paidAmount === undefined
+          ? Number(sale.paidAmount || 0)
+          : Number(paidAmount);
 
-      // If paidAmount is omitted, retain the existing total paid.
-      const requestedPaid = paidAmount === undefined
-        ? Number(sale.paidAmount || 0)
-        : Number(paidAmount);
-
-      if (
-        !Number.isFinite(requestedPaid) ||
-        requestedPaid < 0 ||
-        requestedPaid > grandTotal
-      ) {
-        throw new Error("Paid amount must be between ₹0 and the bill total");
+      if (!Number.isFinite(requestedPaid) || requestedPaid < 0) {
+        throw new Error("Invalid paid amount");
       }
 
-      // Keep payment history aligned with the edited paid total.
-      // Any increase is recorded as an adjustment; any decrease is deducted
-      // from the newest payment entries first.
+      if (requestedPaid > grandTotal + 0.009) {
+        throw new Error(
+          "Paid amount cannot be greater than bill total"
+        );
+      }
+
+      // Keep payment history consistent when the bill amount changes.
       const paymentEntries = sale.payments.map((payment) => ({
-        _id: payment._id,
         amount: Number(payment.amount || 0),
         note: payment.note || "",
         date: payment.date || new Date(),
       }));
 
-      let paymentSum = paymentEntries.reduce(
-        (sum, payment) => sum + payment.amount,
-        0
+      const previousPaid = Number(sale.paidAmount || 0);
+      const difference = Number(
+        (previousPaid - requestedPaid).toFixed(2)
       );
 
-      const difference = Number((requestedPaid - paymentSum).toFixed(2));
-
       if (difference > 0.009) {
-        paymentEntries.push({
-          amount: difference,
-          note: "Payment adjustment during bill edit",
-          date: new Date(),
-        });
-
-      } else if (difference < -0.009) {
-        let amountToReduce = Math.abs(difference);
+        let amountToReduce = difference;
 
         for (
           let index = paymentEntries.length - 1;
@@ -730,7 +746,10 @@ const updateBill = async (req, res) => {
       sale.taxableAmount = Number(taxableAmount.toFixed(2));
       sale.cgstAmount = Number(cgstAmount.toFixed(2));
       sale.sgstAmount = Number(sgstAmount.toFixed(2));
-      sale.igstAmount = Number(igstAmount.toFixed(2));
+
+      // IGST is zero here, matching createBill.
+      sale.igstAmount = 0;
+
       sale.placeOfSupply = placeOfSupply;
       sale.grandTotal = grandTotal;
       sale.paidAmount = requestedPaid;
@@ -768,7 +787,6 @@ const updateBill = async (req, res) => {
     await session.endSession();
   }
 };
-
 
 // ADD CUSTOMER PAYMENT
 const addPayment = async (req, res) => {

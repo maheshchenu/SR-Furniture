@@ -628,6 +628,37 @@ function ManufacturerPayments() {
     }
   };
 
+  /* ================= DELETE PURCHASE BILL ================= */
+
+  const deletePurchase = async (bill) => {
+    if (!selectedSupplier || !bill?.id) return;
+
+    const billSummary = getBillSummary(bill);
+    const paymentWarning = billSummary.totalPaid > 0
+      ? `\nThis bill has ${money(billSummary.totalPaid)} in recorded payments. Those payment records will also be deleted.`
+      : "";
+
+    const confirmed = window.confirm(
+      `Delete purchase bill ${bill.invoiceNumber || "-"} from ${selectedSupplier.name}?\n\nBill Amount: ${money(billSummary.totalPurchase)}\nPaid: ${money(billSummary.totalPaid)}\nBalance: ${money(billSummary.balance)}${paymentWarning}\n\nThis action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setSaving(true);
+      await apiRequest(
+        `${API_URL}/${selectedSupplier.id}/purchases/${bill.id}`,
+        { method: "DELETE" }
+      );
+      await fetchSuppliers(selectedSupplier.id);
+      alert("Purchase bill deleted successfully");
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const updatePayment = async (e) => {
     e.preventDefault();
     if (!selectedSupplier || !editingPaymentId) return;
@@ -1214,13 +1245,24 @@ function ManufacturerPayments() {
                                         {money(billSummary.balance)}
                                       </td>
                                       <td className="px-5 py-3">
-                                        <button
-                                          type="button"
-                                          onClick={() => openEditPurchase(bill)}
-                                          className="rounded-lg border border-[#D9C9B5] px-3 py-1.5 text-xs font-bold text-[#5B3A29] hover:bg-[#F8F5EF]"
-                                        >
-                                          Edit
-                                        </button>
+                                        <div className="flex items-center gap-2">
+                                          <button
+                                            type="button"
+                                            onClick={() => openEditPurchase(bill)}
+                                            disabled={saving}
+                                            className="rounded-lg border border-[#D9C9B5] px-3 py-1.5 text-xs font-bold text-[#5B3A29] hover:bg-[#F8F5EF] disabled:opacity-50"
+                                          >
+                                            Edit
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => deletePurchase(bill)}
+                                            disabled={saving}
+                                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                          >
+                                            Delete
+                                          </button>
+                                        </div>
                                       </td>
                                     </tr>
                                   );

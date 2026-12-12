@@ -976,6 +976,24 @@ function Products() {
       Number(product.sellingPrice || 0) * Number(product.quantity || 0);
   }, 0);
 
+  // PRINT SUMMARY: follows the currently visible inventory filters.
+  const printStockSummary = filteredProducts.reduce((summary, product) => {
+    const rows = getProductStockRows(product);
+    summary.units += getStock(product);
+    if (rows.length) {
+      rows.forEach((item) => {
+        const quantity = Number(item.quantity || 0);
+        summary.purchase += Number(item.purchasePrice || 0) * quantity;
+        summary.selling += Number(item.sellingPrice || 0) * quantity;
+      });
+    } else {
+      const quantity = Number(product.quantity || 0);
+      summary.purchase += Number(product.purchasePrice || 0) * quantity;
+      summary.selling += Number(product.sellingPrice || 0) * quantity;
+    }
+    return summary;
+  }, { units: 0, purchase: 0, selling: 0 });
+
   return (
     <div className="relative min-h-screen space-y-7 bg-[#FFFDF5] p-1 sm:space-y-8 sm:p-2">
       {/* BACKGROUND GLOW */}
@@ -1555,9 +1573,19 @@ function Products() {
               </p>
             </div>
 
-            <span className="rounded-full border border-[#DFA900]/40 bg-[#FFF1C2] px-4 py-2 text-xs font-extrabold text-[#7A5A00]">
-              {totalStock} Units Available
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-[#DFA900]/40 bg-[#FFF1C2] px-4 py-2 text-xs font-extrabold text-[#7A5A00]">
+                {totalStock} Units Available
+              </span>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                disabled={filteredProducts.length === 0}
+                className={`${buttonClass} !px-4 !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                <span aria-hidden="true">🖨</span> Print Stock
+              </button>
+            </div>
           </div>
 
           {/* FILTERS */}
@@ -1832,6 +1860,92 @@ function Products() {
               </div>
             ))
           )}
+        </div>
+      </div>
+
+      {/* STOCK A4 PRINT REPORT */}
+      <style>{`
+        .stock-print-report { display: none; }
+        @media print {
+          @page { size: A4 landscape; margin: 10mm; }
+          body { background: #fff !important; }
+          body * { visibility: hidden !important; }
+          .stock-print-report, .stock-print-report * { visibility: visible !important; }
+          .stock-print-report {
+            display: block !important; position: absolute; top: 0; left: 0;
+            width: 100%; color: #111 !important; background: #fff !important;
+            font-family: Arial, sans-serif;
+          }
+          .stock-print-report h1 { text-align: center; font-size: 20px; margin: 0 0 4px; }
+          .stock-print-report h2 { text-align: center; font-size: 15px; margin: 0 0 10px; }
+          .stock-print-report p { font-size: 9pt; margin: 5px 0 10px; }
+          .stock-print-report table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+          .stock-print-report th, .stock-print-report td { border: 1px solid #555; padding: 5px; text-align: left; }
+          .stock-print-report th { background: #eee !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+          .stock-print-report tr { break-inside: avoid; page-break-inside: avoid; }
+          .stock-print-report .stock-print-total {
+            margin-top: 12px; padding: 9px 12px; border: 1px solid #333;
+            font-size: 10pt; font-weight: bold; text-align: right;
+            break-inside: avoid; page-break-inside: avoid;
+          }
+        }
+      `}</style>
+      <div className="stock-print-report">
+        <h1>SR SOFAS &amp; FURNITURE</h1>
+        <h2>Stock Inventory Report</h2>
+        <p>
+          Printed: {new Date().toLocaleDateString("en-IN")}
+          {" | "}Products: {filteredProducts.length}
+          {" | "}Stock Units: {printStockSummary.units}
+          {selectedCategory !== "All" ? ` | Category: ${selectedCategory}` : ""}
+          {stockFilter !== "All" ? ` | Stock: ${stockFilter}` : ""}
+          {search.trim() ? ` | Search: ${search.trim()}` : ""}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Category</th>
+              <th>Company</th>
+              <th>Model</th>
+              <th>Size / Type</th>
+              <th>Warranty</th>
+              <th>MRP (₹)</th>
+              <th>Purchase (₹)</th>
+              <th>Selling (₹)</th>
+              <th>Stock</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredProducts.flatMap((product) => {
+              const rows = getProductStockRows(product);
+              const printableRows = rows.length ? rows : [{
+                name: "-", warranty: "-", mrp: product.mrp,
+                purchasePrice: product.purchasePrice,
+                sellingPrice: product.sellingPrice, quantity: product.quantity,
+              }];
+              return printableRows.map((item, index) => (
+                <tr key={`${product.id || product._id}-${item.stockId || index}`}>
+                  <td>{index === 0 ? product.name || "-" : ""}</td>
+                  <td>{index === 0 ? product.category || "-" : ""}</td>
+                  <td>{index === 0 ? product.company || "-" : ""}</td>
+                  <td>{index === 0 ? product.model || "-" : ""}</td>
+                  <td>{item.name || "-"}</td>
+                  <td>{item.warranty || "-"}</td>
+                  <td>{Number(item.mrp || 0).toLocaleString("en-IN")}</td>
+                  <td>{Number(item.purchasePrice || 0).toLocaleString("en-IN")}</td>
+                  <td>{Number(item.sellingPrice || 0).toLocaleString("en-IN")}</td>
+                  <td>{Number(item.quantity || 0).toLocaleString("en-IN")}</td>
+                </tr>
+              ));
+            })}
+          </tbody>
+        </table>
+        <div className="stock-print-total">
+          Total Products: {filteredProducts.length}
+          {" | "}Total Stock Units: {printStockSummary.units}
+          {" | "}Current Stock Purchase Value: {formatCurrency(printStockSummary.purchase)}
+          {" | "}Current Stock Selling Value: {formatCurrency(printStockSummary.selling)}
         </div>
       </div>
 

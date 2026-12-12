@@ -123,6 +123,17 @@ function printSection(sectionId, title) {
             .no-print {
               display: none !important;
             }
+
+            /* Keep report totals after all rows, not repeated on every page. */
+            table tfoot {
+              display: table-row-group !important;
+              font-weight: bold;
+            }
+
+            table tfoot tr {
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
           }
         </style>
       </head>

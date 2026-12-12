@@ -396,8 +396,8 @@ function Expenses() {
   const [form, setForm] = useState(createInitialForm);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState("");
-  const [filterMonth, setFilterMonth] = useState("All");
-  const [selectedDate, setSelectedDate] = useState("All");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -479,21 +479,18 @@ function Expenses() {
 
         const expenseDate = getDateOnly(expense.date);
 
-        const matchesMonth =
-          filterMonth === "All" ||
-          expenseDate.slice(0, 7) === filterMonth;
+        // Date-only comparisons keep both selected boundary dates inclusive.
+        const matchesFromDate = !fromDate || expenseDate >= fromDate;
+        const matchesToDate = !toDate || expenseDate <= toDate;
 
-        const matchesDate =
-          selectedDate === "All" || expenseDate === selectedDate;
-
-        return matchesSearch && matchesMonth && matchesDate;
+        return matchesSearch && matchesFromDate && matchesToDate;
       })
       .sort(
         (a, b) =>
           new Date(getDateOnly(b.date)) -
           new Date(getDateOnly(a.date))
       );
-  }, [expenses, search, filterMonth, selectedDate]);
+  }, [expenses, search, fromDate, toDate]);
 
   const filteredTotal = filteredExpenses.reduce(
     (total, expense) => total + Number(expense.amount || 0),
@@ -650,15 +647,15 @@ function Expenses() {
 
   // SHOW TODAY'S EXPENSES
   const showTodayExpenses = () => {
-    setSelectedDate(today);
-    setFilterMonth("All");
+    setFromDate(today);
+    setToDate(today);
     setSearch("");
   };
 
   // SHOW ALL EXPENSES
   const showAllExpenses = () => {
-    setSelectedDate("All");
-    setFilterMonth("All");
+    setFromDate("");
+    setToDate("");
     setSearch("");
   };
 
@@ -712,20 +709,44 @@ function Expenses() {
     URL.revokeObjectURL(url);
   };
 
-  // PRINT A4
+  // PRINT A4: the report always uses the exact records currently filtered on screen.
   const printExpenses = () => {
     window.print();
   };
 
   // PRINT ORDER: oldest date first; within the same date, earliest time first.
   const printFilteredExpenses = useMemo(() => {
-    return [...filteredExpenses].sort((a, b) => {
-      const timeA = new Date(a.date || `${getDateOnly(a.date)}T00:00:00`).getTime();
-      const timeB = new Date(b.date || `${getDateOnly(b.date)}T00:00:00`).getTime();
+    const getExpenseTimestamp = (expense) => {
+      if (!expense.date) return 0;
 
-      return timeA - timeB;
-    });
+      // Date-only legacy records have no time, so treat them as local midnight.
+      if (
+        typeof expense.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(expense.date)
+      ) {
+        return new Date(`${expense.date}T00:00:00`).getTime();
+      }
+
+      const timestamp = new Date(expense.date).getTime();
+      if (!Number.isNaN(timestamp)) return timestamp;
+
+      const dateOnly = getDateOnly(expense.date);
+      return dateOnly ? new Date(`${dateOnly}T00:00:00`).getTime() : 0;
+    };
+
+    return [...filteredExpenses].sort(
+      (a, b) => getExpenseTimestamp(a) - getExpenseTimestamp(b)
+    );
   }, [filteredExpenses]);
+
+  const printFilteredTotal = useMemo(
+    () =>
+      printFilteredExpenses.reduce(
+        (total, expense) => total + Number(expense.amount || 0),
+        0
+      ),
+    [printFilteredExpenses]
+  );
 
   const statCards = [
     {
@@ -1302,40 +1323,40 @@ function Expenses() {
                     />
                   </div>
 
-                  <input
-                    type="month"
-                    className={inputClass}
-                    value={filterMonth === "All" ? "" : filterMonth}
-                    onChange={(e) => {
-                      setFilterMonth(e.target.value || "All");
-                      setSelectedDate("All");
-                    }}
-                  />
+                  <div>
+                    <label className={labelClass}>From Date</label>
+                    <input
+                      type="date"
+                      aria-label="From Date"
+                      className={inputClass}
+                      value={fromDate}
+                      onChange={(e) => setFromDate(e.target.value)}
+                    />
+                  </div>
 
-                  <input
-                    type="date"
-                    className={inputClass}
-                    value={selectedDate === "All" ? "" : selectedDate}
-                    onChange={(e) => {
-                      setSelectedDate(e.target.value || "All");
-                      setFilterMonth("All");
-                    }}
-                  />
+                  <div>
+                    <label className={labelClass}>To Date</label>
+                    <input
+                      type="date"
+                      aria-label="To Date"
+                      className={inputClass}
+                      value={toDate}
+                      onChange={(e) => setToDate(e.target.value)}
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={showTodayExpenses}
-                    className={chipClass(selectedDate === today)}
+                    className={chipClass(fromDate === today && toDate === today)}
                   >
                     Today
                   </button>
 
                   <button
                     onClick={showAllExpenses}
-                    className={chipClass(
-                      selectedDate === "All" && filterMonth === "All"
-                    )}
+                    className={chipClass(!fromDate && !toDate)}
                   >
                     All Expenses
                   </button>
@@ -1343,8 +1364,8 @@ function Expenses() {
                   <button
                     onClick={() => {
                       setSearch("");
-                      setFilterMonth("All");
-                      setSelectedDate("All");
+                      setFromDate("");
+                      setToDate("");
                     }}
                     className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#DFA900]/50 bg-[#FFF8E1] px-5 text-sm font-bold text-[#7A5A00] transition hover:bg-[#FFF1C2]"
                   >
@@ -1514,7 +1535,7 @@ function Expenses() {
 
               <div className="flex items-center justify-between rounded-b-3xl border-t border-[#EFE8CF] bg-gradient-to-r from-[#003B16] to-[#001F0B] px-5 py-4 sm:px-7">
                 <span className="text-sm font-semibold text-white/80">
-                  Filtered Total
+                  Printed Total
                 </span>
                 <span className="text-xl font-extrabold tabular-nums text-[#FFD75A]">
                   {formatINR(filteredTotal)}
@@ -1590,8 +1611,16 @@ function Expenses() {
             margin-top: 0;
           }
 
+          /* Keep the grand total only once, after the final expense row.
+             Chrome otherwise repeats table footers on every printed page. */
           .expense-print-report tfoot {
+            display: table-row-group !important;
             font-weight: bold;
+          }
+
+          .expense-print-report tfoot tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
           }
         }
       `}</style>
@@ -1615,8 +1644,8 @@ function Expenses() {
         <table>
           <thead>
             <tr>
-              <th>Expense Name</th>
               <th>Date</th>
+              <th>Expense Name</th>
               <th>Payment Method</th>
               <th>Note</th>
               <th>Amount (₹)</th>
@@ -1626,8 +1655,8 @@ function Expenses() {
           <tbody>
             {printFilteredExpenses.map((expense) => (
               <tr key={expense.id}>
-                <td>{expense.title}</td>
                 <td>{formatRowDate(expense)}</td>
+                <td>{expense.title}</td>
                 <td>{expense.paymentMethod || "-"}</td>
                 <td>{expense.note || "-"}</td>
                 <td>
@@ -1640,9 +1669,9 @@ function Expenses() {
           <tfoot>
             <tr>
               <th colSpan="4" style={{ textAlign: "right" }}>
-                Filtered Total
+                Printed Total
               </th>
-              <th>{formatINR(filteredTotal)}</th>
+              <th>{formatINR(printFilteredTotal)}</th>
             </tr>
           </tfoot>
         </table>

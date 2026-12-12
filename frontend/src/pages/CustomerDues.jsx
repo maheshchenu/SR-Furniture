@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useProducts } from "../context/ProductContext";
 
 const money = (amount) =>
@@ -30,6 +30,15 @@ function CustomerDues() {
   const [paymentNotes, setPaymentNotes] = useState({});
   const [messages, setMessages] = useState({});
   const [savingPayments, setSavingPayments] = useState({});
+  const [printRequest, setPrintRequest] = useState(null);
+
+  // Print after the selected bill/report has rendered in the hidden print layout.
+  useEffect(() => {
+    if (!printRequest) return;
+
+    window.print();
+    setPrintRequest(null);
+  }, [printRequest]);
 
   // PENDING BILLS - DISPLAY EACH BILL AS A SEPARATE CARD.
   // Payment handling and API calls remain unchanged.
@@ -99,6 +108,18 @@ function CustomerDues() {
   const totalPendingBills = sales.filter(
     (bill) => getBalance(bill) > 0
   ).length;
+
+  const allPendingBills = useMemo(
+    () =>
+      sales
+        .filter((bill) => getBalance(bill) > 0)
+        .map((bill) => ({
+          bill,
+          customerName: bill.customerName?.trim() || "Walk-in Customer",
+          customerMobile: bill.customerMobile?.trim() || "",
+        })),
+    [sales]
+  );
 
   // RECORD PAYMENT - MONGODB API
   const handlePayment = async (bill) => {
@@ -199,14 +220,25 @@ function CustomerDues() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/15 bg-white/10 px-5 py-3">
-          <p className="text-sm text-white/70">
-            Total Outstanding
-          </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="rounded-xl border border-white/15 bg-white/10 px-5 py-3">
+            <p className="text-sm text-white/70">
+              Total Outstanding
+            </p>
 
-          <p className="text-2xl font-bold text-[#F1C75B]">
-            {money(totalOutstanding)}
-          </p>
+            <p className="text-2xl font-bold text-[#F1C75B]">
+              {money(totalOutstanding)}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setPrintRequest({ type: "all", bills: allPendingBills })}
+            disabled={allPendingBills.length === 0}
+            className="rounded-xl bg-[#F1C75B] px-4 py-3 text-sm font-bold text-[#003B22] shadow transition hover:bg-[#ffda70] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Print Total
+          </button>
         </div>
       </div>
 
@@ -379,9 +411,27 @@ function CustomerDues() {
                                   </p>
                                 </div>
 
-                                <span className="w-fit rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">
-                                  {bill.paymentStatus || "Partial"}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="w-fit rounded-full bg-orange-100 px-3 py-1 text-xs font-bold text-orange-700">
+                                    {bill.paymentStatus || "Partial"}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPrintRequest({
+                                        type: "single",
+                                        bills: [{
+                                          bill,
+                                          customerName: customer.name,
+                                          customerMobile: customer.mobile,
+                                        }],
+                                      })
+                                    }
+                                    className="rounded-lg border border-[#D6A21E] bg-[#FFF8E5] px-3 py-2 text-xs font-bold text-[#805D08] transition hover:bg-[#FCECC1]"
+                                  >
+                                    Print Bill
+                                  </button>
+                                </div>
                               </div>
 
                               {/* BILL AMOUNTS */}
@@ -531,6 +581,119 @@ function CustomerDues() {
           })
         )}
       </div>
+
+      {/* PRINT LAYOUT: individual bill or all pending bills with one final total. */}
+      <style>{`
+        .customer-dues-print { display: none; }
+        @media print {
+          @page { size: A4 portrait; margin: 12mm; }
+          body { background: #fff !important; }
+          body * { visibility: hidden !important; }
+          .customer-dues-print,
+          .customer-dues-print * { visibility: visible !important; }
+          .customer-dues-print {
+            display: block !important;
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            color: #111 !important;
+            background: #fff !important;
+            font-family: Arial, sans-serif;
+          }
+          .customer-dues-print table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 16px;
+            font-size: 10pt;
+          }
+          .customer-dues-print th,
+          .customer-dues-print td {
+            border: 1px solid #555;
+            padding: 7px;
+            text-align: left;
+          }
+          .customer-dues-print th { background: #eee !important; }
+          .customer-dues-print .print-total {
+            margin-top: 14px;
+            padding: 12px;
+            border: 2px solid #222;
+            text-align: right;
+            font-size: 14pt;
+            font-weight: bold;
+          }
+          .customer-dues-print tr { break-inside: avoid; page-break-inside: avoid; }
+        }
+      `}</style>
+
+      {printRequest && (
+        <div className="customer-dues-print">
+          <h1 style={{ textAlign: "center", marginBottom: 4 }}>SR FURNITURE</h1>
+          <h2 style={{ textAlign: "center", marginTop: 0 }}>
+            {printRequest.type === "single" ? "Customer Bill Details" : "Customer Dues - Pending Bills"}
+          </h2>
+          <p>
+            Printed: {new Date().toLocaleDateString("en-IN")}
+            {" | "}Bills: {printRequest.bills.length}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Bill No.</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Mobile</th>
+                <th>Bill Amount</th>
+                <th>Paid</th>
+                <th>Balance Due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {printRequest.bills.map(({ bill, customerName, customerMobile }, index) => (
+                <tr key={bill.id || bill._id || bill.billNumber || index}>
+                  <td>{bill.billNumber || `Bill #${bill.id || bill._id || "-"}`}</td>
+                  <td>
+                    {bill.date
+                      ? new Date(bill.date).toLocaleDateString("en-IN")
+                      : "-"}
+                  </td>
+                  <td>{customerName}</td>
+                  <td>{customerMobile || "-"}</td>
+                  <td>{money(bill.grandTotal)}</td>
+                  <td>{money(bill.paidAmount)}</td>
+                  <td>{money(getBalance(bill))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="print-total">
+            Total Outstanding: {money(
+              printRequest.bills.reduce(
+                (sum, item) => sum + getBalance(item.bill),
+                0
+              )
+            )}
+          </div>
+          {printRequest.type === "single" && printRequest.bills[0]?.bill?.payments?.length > 0 && (
+            <>
+              <h3 style={{ marginTop: 24 }}>Payment History</h3>
+              <table>
+                <thead>
+                  <tr><th>Date</th><th>Note</th><th>Amount</th></tr>
+                </thead>
+                <tbody>
+                  {printRequest.bills[0].bill.payments.map((payment, index) => (
+                    <tr key={payment.id || index}>
+                      <td>{payment.date ? new Date(payment.date).toLocaleString("en-IN") : "-"}</td>
+                      <td>{payment.note || "Payment"}</td>
+                      <td>{money(payment.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
