@@ -23,7 +23,6 @@ const getTodayDate = () => {
     .slice(0, 10);
 };
 
-// Keep the selected calendar date in the browser's local timezone.
 const getDateOnly = (date) => {
   if (!date) return "";
 
@@ -48,9 +47,9 @@ const getCurrentTime = () => {
   ).padStart(2, "0")}`;
 };
 
-// Older records may contain only a date. Display those as 12:00 AM.
 const getTimeOnly = (date) => {
   if (!date) return "00:00";
+
   if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return "00:00";
   }
@@ -99,8 +98,6 @@ const createInitialForm = () => ({
   paymentMethod: "Cash",
   note: "",
 });
-
-const initialForm = createInitialForm();
 
 const formatINR = (value) =>
   `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -404,7 +401,6 @@ function Expenses() {
   const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
 
-  // FETCH EXPENSES FROM MONGODB
   const fetchExpenses = async () => {
     try {
       setError("");
@@ -420,7 +416,6 @@ function Expenses() {
         (data.expenses || []).map((expense) => ({
           ...expense,
           id: expense._id || expense.id,
-          // Keep the full timestamp; date and time are both needed for sorting.
           date: expense.date,
         }))
       );
@@ -435,12 +430,10 @@ function Expenses() {
     }
   };
 
-  // INITIAL FETCH
   useEffect(() => {
     fetchExpenses();
   }, []);
 
-  // TODAY'S EXPENSES
   const todayExpenses = expenses.filter(
     (expense) => getDateOnly(expense.date) === today
   );
@@ -450,23 +443,17 @@ function Expenses() {
     0
   );
 
-  // MONTHLY EXPENSES
   const monthlyExpense = expenses
     .filter(
       (expense) => getDateOnly(expense.date).slice(0, 7) === currentMonth
     )
-    .reduce(
-      (total, expense) => total + Number(expense.amount || 0),
-      0
-    );
+    .reduce((total, expense) => total + Number(expense.amount || 0), 0);
 
-  // ALL-TIME EXPENSES
   const allTimeExpense = expenses.reduce(
     (total, expense) => total + Number(expense.amount || 0),
     0
   );
 
-  // FILTER EXPENSES
   const filteredExpenses = useMemo(() => {
     return expenses
       .filter((expense) => {
@@ -479,7 +466,6 @@ function Expenses() {
 
         const expenseDate = getDateOnly(expense.date);
 
-        // Date-only comparisons keep both selected boundary dates inclusive.
         const matchesFromDate = !fromDate || expenseDate >= fromDate;
         const matchesToDate = !toDate || expenseDate <= toDate;
 
@@ -497,7 +483,6 @@ function Expenses() {
     0
   );
 
-  // PAYMENT METHOD BREAKDOWN
   const methodBreakdown = useMemo(() => {
     const totals = {};
 
@@ -511,7 +496,6 @@ function Expenses() {
       .sort((a, b) => b.total - a.total);
   }, [expenses]);
 
-  // ADD / UPDATE EXPENSE
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -530,7 +514,6 @@ function Expenses() {
       setSaving(true);
       setError("");
 
-      // Convert the selected local date + time into a timestamp for MongoDB.
       const expenseDateTime = new Date(
         `${form.date}T${form.time || "00:00"}:00`
       );
@@ -582,7 +565,6 @@ function Expenses() {
     }
   };
 
-  // EDIT EXPENSE
   const handleEdit = (expense) => {
     setForm({
       title: expense.title || "",
@@ -597,7 +579,6 @@ function Expenses() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // DELETE EXPENSE
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this expense?")) {
       return;
@@ -639,20 +620,17 @@ function Expenses() {
     }
   };
 
-  // CANCEL EDIT
   const cancelEdit = () => {
     setEditingId(null);
     setForm(createInitialForm());
   };
 
-  // SHOW TODAY'S EXPENSES
   const showTodayExpenses = () => {
     setFromDate(today);
     setToDate(today);
     setSearch("");
   };
 
-  // SHOW ALL EXPENSES
   const showAllExpenses = () => {
     setFromDate("");
     setToDate("");
@@ -666,7 +644,6 @@ function Expenses() {
         ).toLocaleDateString("en-IN")
       : "-";
 
-  // EXPORT FILTERED EXPENSES TO EXCEL-COMPATIBLE CSV
   const exportToExcel = () => {
     const rows = [
       ["Expense Name", "Date", "Time", "Payment Method", "Note", "Amount"],
@@ -709,17 +686,14 @@ function Expenses() {
     URL.revokeObjectURL(url);
   };
 
-  // PRINT A4: the report always uses the exact records currently filtered on screen.
   const printExpenses = () => {
     window.print();
   };
 
-  // PRINT ORDER: oldest date first; within the same date, earliest time first.
   const printFilteredExpenses = useMemo(() => {
     const getExpenseTimestamp = (expense) => {
       if (!expense.date) return 0;
 
-      // Date-only legacy records have no time, so treat them as local midnight.
       if (
         typeof expense.date === "string" &&
         /^\d{4}-\d{2}-\d{2}$/.test(expense.date)
@@ -815,7 +789,6 @@ function Expenses() {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_at_top,rgba(223,169,0,0.10),transparent_65%)]" />
 
       <div className="relative space-y-6">
-        {/* HEADER */}
         <header className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#001F0B_0%,#003B16_60%,#0A4F24_100%)] shadow-[0_22px_44px_-20px_rgba(0,31,11,0.7)] ring-1 ring-[#DFA900]/30">
           <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border-[34px] border-white/5" />
           <div className="pointer-events-none absolute -bottom-28 right-44 h-60 w-60 rounded-full border-[24px] border-[#FFD75A]/10" />
@@ -864,7 +837,6 @@ function Expenses() {
           <div className="h-1.5 bg-gradient-to-r from-[#9B7136] via-[#FFD75A] to-[#9B7136]" />
         </header>
 
-        {/* ERROR */}
         {error && (
           <div
             role="alert"
@@ -887,7 +859,6 @@ function Expenses() {
           </div>
         )}
 
-        {/* LOADING */}
         {loading ? (
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -912,7 +883,6 @@ function Expenses() {
           </div>
         ) : (
           <>
-            {/* SUMMARY CARDS */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {statCards.map((card) => (
                 <div
@@ -960,9 +930,7 @@ function Expenses() {
               ))}
             </div>
 
-            {/* FORM + DAILY / BREAKDOWN */}
             <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-              {/* ADD / EDIT EXPENSE FORM */}
               <div
                 className={`relative z-20 ${cardClass} ${
                   editingId ? "ring-2 ring-[#DFA900]/60" : ""
@@ -1142,9 +1110,7 @@ function Expenses() {
                 </form>
               </div>
 
-              {/* RIGHT COLUMN */}
               <div className="space-y-6">
-                {/* DAILY EXPENSES */}
                 <div className={`${cardClass} overflow-hidden`}>
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE8CF] bg-gradient-to-r from-[#FFF8E1] to-[#FFFDF5] p-5">
                     <div>
@@ -1210,7 +1176,6 @@ function Expenses() {
                   )}
                 </div>
 
-                {/* PAYMENT METHOD BREAKDOWN */}
                 <div className={`${cardClass} p-5`}>
                   <div className="mb-4 flex items-center gap-3">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF1C2] text-[#7A5A00]">
@@ -1270,7 +1235,6 @@ function Expenses() {
               </div>
             </div>
 
-            {/* EXPENSE HISTORY */}
             <div className={`${cardClass} relative z-10`}>
               <div className="space-y-5 rounded-t-3xl border-b border-[#EFE8CF] bg-gradient-to-r from-[#FFF8E1] to-[#FFFDF5] p-5 sm:p-7">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1308,7 +1272,6 @@ function Expenses() {
                   </div>
                 </div>
 
-                {/* FILTERS */}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   <div className="relative">
                     <Icon
@@ -1377,7 +1340,6 @@ function Expenses() {
 
               {filteredExpenses.length > 0 ? (
                 <>
-                  {/* DESKTOP TABLE */}
                   <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full min-w-[760px] text-left text-sm">
                       <thead className="bg-gradient-to-r from-[#001F0B] to-[#003B16] text-xs font-semibold tracking-wide text-[#FFD75A]">
@@ -1407,7 +1369,7 @@ function Expenses() {
                               </p>
                             </td>
 
-                            <td className="px-5 py-4 tabular-nums text-[#4C5C51]">
+                            <td className="whitespace-nowrap px-5 py-4 tabular-nums text-[#4C5C51]">
                               {formatRowDate(expense)}
                             </td>
 
@@ -1455,7 +1417,6 @@ function Expenses() {
                     </table>
                   </div>
 
-                  {/* MOBILE / TABLET CARDS */}
                   <div className="space-y-3 p-4 sm:p-5 lg:hidden">
                     {filteredExpenses.map((expense) => (
                       <div
@@ -1471,7 +1432,7 @@ function Expenses() {
                             <p className="break-words font-extrabold text-[#003B16]">
                               {expense.title}
                             </p>
-                            <p className="mt-1 text-xs tabular-nums text-[#6B7A6F]">
+                            <p className="mt-1 whitespace-nowrap text-xs tabular-nums text-[#6B7A6F]">
                               {formatRowDate(expense)}
                             </p>
                           </div>
@@ -1558,7 +1519,11 @@ function Expenses() {
             margin: 12mm;
           }
 
+          html,
           body {
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
             background: white !important;
           }
 
@@ -1573,26 +1538,73 @@ function Expenses() {
 
           .expense-print-report {
             display: block !important;
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            color: #111;
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            color: #111 !important;
             font-family: Arial, sans-serif;
+            box-sizing: border-box !important;
+          }
+
+          .expense-print-report *,
+          .expense-print-report *::before,
+          .expense-print-report *::after {
+            box-sizing: border-box !important;
           }
 
           .expense-print-report table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 10pt;
+            width: 100% !important;
+            max-width: 100% !important;
+            table-layout: fixed !important;
+            border-collapse: collapse !important;
+            border-spacing: 0 !important;
+            font-size: 9pt !important;
           }
 
           .expense-print-report th,
           .expense-print-report td {
-            border: 1px solid #555;
-            padding: 6px;
+            border: 1px solid #555 !important;
+            padding: 5px 6px !important;
             text-align: left;
-            word-break: break-word;
+            vertical-align: middle;
+            overflow-wrap: anywhere;
+            word-break: normal !important;
+          }
+
+          /* Column widths: total 100% of printable A4 width */
+          .expense-print-report th:nth-child(1),
+          .expense-print-report td:nth-child(1) {
+            width: 15% !important;
+            white-space: nowrap !important;
+            word-break: keep-all !important;
+            overflow-wrap: normal !important;
+          }
+
+          .expense-print-report th:nth-child(2),
+          .expense-print-report td:nth-child(2) {
+            width: 23% !important;
+          }
+
+          .expense-print-report th:nth-child(3),
+          .expense-print-report td:nth-child(3) {
+            width: 18% !important;
+          }
+
+          .expense-print-report th:nth-child(4),
+          .expense-print-report td:nth-child(4) {
+            width: 27% !important;
+          }
+
+          .expense-print-report th:nth-child(5),
+          .expense-print-report td:nth-child(5) {
+            width: 17% !important;
+            white-space: nowrap !important;
+            word-break: keep-all !important;
+            overflow-wrap: normal !important;
           }
 
           .expense-print-report th {
@@ -1603,16 +1615,27 @@ function Expenses() {
 
           .expense-print-report h1 {
             font-size: 20px;
-            margin-bottom: 4px;
+            margin: 0 0 4px;
           }
 
           .expense-print-report h2 {
             font-size: 16px;
-            margin-top: 0;
+            margin: 0;
           }
 
-          /* Keep the grand total only once, after the final expense row.
-             Chrome otherwise repeats table footers on every printed page. */
+          .expense-print-report p {
+            font-size: 10px;
+          }
+
+          .expense-print-report thead {
+            display: table-header-group;
+          }
+
+          .expense-print-report tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+
           .expense-print-report tfoot {
             display: table-row-group !important;
             font-weight: bold;

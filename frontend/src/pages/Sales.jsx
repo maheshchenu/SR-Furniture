@@ -780,7 +780,12 @@ function Sales() {
           variantName: variantLabel,
           sizeName: sizeLabel,
           color: "",
-          warranty: size?.warranty ?? "",
+          warranty:
+            size?.warranty ??
+            size?.warrantyPeriod ??
+            product?.warranty ??
+            product?.warrantyPeriod ??
+            "",
           mrp,
           purchasePrice,
           sellingPrice,
@@ -1034,7 +1039,14 @@ function Sales() {
         variantName: item.variantName || "",
         sizeName: item.sizeName || "",
         color: item.color || "",
-        warranty: item.warranty || "",
+        warranty:
+          item.warranty ??
+          item.warrantyPeriod ??
+          stockRecord?.warranty ??
+          stockRecord?.warrantyPeriod ??
+          product?.warranty ??
+          product?.warrantyPeriod ??
+          "",
         mrp: Number(item.mrp ?? stockRecord?.mrp ?? product?.mrp ?? 0),
         purchasePrice: Number(item.purchasePrice ?? stockRecord?.purchasePrice ?? product?.purchasePrice ?? 0),
         sellingPrice: String(item.sellingPrice ?? 0),
@@ -1391,7 +1403,7 @@ function Sales() {
           }
 
           @page customerBill {
-            size: 150mm 210mm;
+            size: A4 portrait;
             margin: 5mm;
           }
 
@@ -1701,18 +1713,113 @@ function Sales() {
             position: relative !important;
             top: auto !important;
             left: auto !important;
-            width: 140mm !important;
+            width: 198mm !important;
             min-height: 0 !important;
             height: auto !important;
-            max-height: none !important;
+            max-height: 140mm !important;
             margin: 0 auto !important;
             padding: 0 !important;
             box-sizing: border-box !important;
             border-radius: 0 !important;
-            overflow: visible !important;
+            overflow: hidden !important;
             background: white !important;
             color: black !important;
-            break-inside: auto !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          /* Compact invoice content so the complete bill sits in the top half of A4. */
+          body.print-customer .customer-print .relative.z-10,
+          body.print-business .business-print .relative.z-10 {
+            width: 100% !important;
+            max-height: 140mm !important;
+            overflow: hidden !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 img,
+          body.print-business .business-print .relative.z-10 > .mb-3 img {
+            width: 19mm !important;
+            height: 19mm !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 h1,
+          body.print-business .business-print .relative.z-10 > .mb-3 h1 {
+            font-size: 12pt !important;
+            line-height: 1.05 !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 p,
+          body.print-business .business-print .relative.z-10 > .mb-3 p {
+            font-size: 6pt !important;
+            line-height: 1.1 !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 h2,
+          body.print-business .business-print .relative.z-10 > .mb-3 h2 {
+            font-size: 8pt !important;
+          }
+
+          body.print-customer .customer-print > img,
+          body.print-business .business-print > img {
+            padding: 22mm 35mm !important;
+            opacity: 0.07 !important;
+          }
+
+          body.print-customer .customer-print .mb-3,
+          body.print-business .business-print .mb-3 {
+            margin-bottom: 1.5mm !important;
+            padding-bottom: 1.5mm !important;
+          }
+
+          body.print-customer .customer-print table th,
+          body.print-business .business-print table th {
+            padding: 1mm 1.2mm !important;
+            font-size: 6.2pt !important;
+            line-height: 1.05 !important;
+          }
+
+          body.print-customer .customer-print table td,
+          body.print-business .business-print table td {
+            padding: 1mm 1.2mm !important;
+            font-size: 6.2pt !important;
+            line-height: 1.08 !important;
+          }
+
+          body.print-customer .customer-print .bill-summary-line,
+          body.print-business .business-print .bill-summary-line {
+            display: none !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total,
+          body.print-business .business-print .bill-grand-total {
+            gap: 3mm !important;
+            margin-top: 1mm !important;
+            padding-top: 1mm !important;
+            border-top-width: 1px !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total .bill-total-label,
+          body.print-business .business-print .bill-grand-total .bill-total-label {
+            font-size: 9pt !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total .bill-total-value,
+          body.print-business .business-print .bill-grand-total .bill-total-value {
+            font-size: 11pt !important;
+          }
+
+          body.print-customer .customer-print .bill-closing-line,
+          body.print-business .business-print .bill-closing-line {
+            margin-top: 1mm !important;
+            padding-top: 1mm !important;
+            font-size: 7pt !important;
+            line-height: 1.05 !important;
+          }
+
+          body.print-customer .customer-print .mt-2.text-right,
+          body.print-business .business-print .mt-2.text-right {
+            margin-top: 1mm !important;
+            font-size: 6pt !important;
           }
 
           body.print-customer .customer-print table tr,
@@ -1721,14 +1828,31 @@ function Sales() {
             page-break-inside: avoid !important;
           }
 
-          body.print-customer .customer-print table,
-          body.print-business .business-print table {
+          body.print-customer .customer-print .bill-items-table,
+          body.print-business .business-print .bill-items-table {
             width: 100% !important;
             table-layout: fixed !important;
             border-collapse: collapse !important;
-            font-size: 8.5pt !important;
-            line-height: 1.25 !important;
+            font-size: 6.3pt !important;
+            line-height: 1.15 !important;
           }
+
+          body.print-customer .customer-print .bill-items-table th:nth-child(1),
+          body.print-business .business-print .bill-items-table th:nth-child(1) { width: 4% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(2),
+          body.print-business .business-print .bill-items-table th:nth-child(2) { width: 24% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(3),
+          body.print-business .business-print .bill-items-table th:nth-child(3) { width: 19% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(4),
+          body.print-business .business-print .bill-items-table th:nth-child(4) { width: 10% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(5),
+          body.print-business .business-print .bill-items-table th:nth-child(5) { width: 6% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(6),
+          body.print-business .business-print .bill-items-table th:nth-child(6) { width: 11% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(7),
+          body.print-business .business-print .bill-items-table th:nth-child(7) { width: 13% !important; }
+          body.print-customer .customer-print .bill-items-table th:nth-child(8),
+          body.print-business .business-print .bill-items-table th:nth-child(8) { width: 13% !important; }
 
           body.print-customer .customer-print table th,
           body.print-customer .customer-print table td,
@@ -1798,27 +1922,67 @@ function Sales() {
             line-height: 1.2 !important;
           }
 
-          body.print-customer .customer-print table th,
-          body.print-business .business-print table th {
-            background: #eeeeee !important;
+          body.print-customer .customer-print .bill-items-table th,
+          body.print-business .business-print .bill-items-table th {
+            background: #292929 !important;
+            color: #ffffff !important;
+            border: 1px solid #555555 !important;
+            padding: 1.2mm 1.1mm !important;
+            font-size: 6.2pt !important;
+            font-weight: 700 !important;
+            text-align: left !important;
+          }
+
+          body.print-customer .customer-print .bill-items-table td,
+          body.print-business .business-print .bill-items-table td {
+            background: #ffffff !important;
             color: #111111 !important;
-            border: 1px solid #999999 !important;
-            padding: 3px 4px !important;
-            font-size: 9pt !important;
+            border: 1px solid #777777 !important;
+            padding: 1.5mm 1.1mm !important;
+            font-size: 6.3pt !important;
+            line-height: 1.15 !important;
+            vertical-align: middle !important;
           }
 
           body.print-customer .customer-print table td,
           body.print-business .business-print table td {
             border: 1px solid #b8b8b8 !important;
-            padding: 3px 4px !important;
+            padding: 1mm 1.2mm !important;
             color: #111111 !important;
-            font-size: 9pt !important;
+            font-size: 6.2pt !important;
           }
 
           body.print-customer .customer-print .overflow-hidden.rounded-xl,
           body.print-business .business-print .overflow-hidden.rounded-xl {
             overflow: visible !important;
             border-radius: 0 !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total,
+          body.print-business .business-print .bill-grand-total {
+            margin: 0 !important;
+            padding: 1.6mm 2.5mm !important;
+            border-top: 1px solid #555 !important;
+            border-bottom: 1px solid #555 !important;
+            background: #e5e5e5 !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total .bill-total-label,
+          body.print-business .business-print .bill-grand-total .bill-total-label {
+            font-size: 10pt !important;
+            line-height: 1.1 !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total .bill-total-value,
+          body.print-business .business-print .bill-grand-total .bill-total-value {
+            font-size: 12pt !important;
+            line-height: 1.1 !important;
+          }
+
+          body.print-customer .customer-print .bill-paid-amount,
+          body.print-business .business-print .bill-paid-amount {
+            padding: 1.5mm 2.5mm !important;
+            background: #f1f1f1 !important;
           }
 
           body.print-customer .customer-print .bill-additional-notes,
@@ -1834,7 +1998,7 @@ function Sales() {
             height: 100% !important;
             opacity: 0.10 !important;
             object-fit: contain !important;
-            padding: 45mm 25mm !important;
+            padding: 28mm 30mm !important;
             box-sizing: border-box !important;
             print-color-adjust: exact !important;
             -webkit-print-color-adjust: exact !important;
@@ -1875,6 +2039,98 @@ function Sales() {
             font-size: 11pt !important;
             line-height: 1.1 !important;
             font-weight: 900 !important;
+          }
+
+          /* Final readable print overrides: keep the bill visible and enlarge its content. */
+          body.print-customer .customer-print,
+          body.print-business .business-print {
+            width: 198mm !important;
+            height: auto !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            overflow: visible !important;
+            padding: 0 !important;
+            margin: 0 auto !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10,
+          body.print-business .business-print .relative.z-10 {
+            width: 100% !important;
+            height: auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 p,
+          body.print-business .business-print .relative.z-10 > .mb-3 p {
+            font-size: 7.2pt !important;
+            line-height: 1.2 !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 h1,
+          body.print-business .business-print .relative.z-10 > .mb-3 h1 {
+            font-size: 13pt !important;
+            line-height: 1.1 !important;
+          }
+
+          body.print-customer .customer-print .relative.z-10 > .mb-3 h2,
+          body.print-business .business-print .relative.z-10 > .mb-3 h2 {
+            font-size: 9pt !important;
+          }
+
+          body.print-customer .customer-print .bill-items-table th,
+          body.print-business .business-print .bill-items-table th {
+            padding: 1.8mm 1.4mm !important;
+            font-size: 7.5pt !important;
+            line-height: 1.2 !important;
+          }
+
+          body.print-customer .customer-print .bill-items-table td,
+          body.print-business .business-print .bill-items-table td {
+            padding: 2mm 1.4mm !important;
+            font-size: 7.8pt !important;
+            line-height: 1.25 !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total,
+          body.print-business .business-print .bill-grand-total {
+            padding: 2mm 2.8mm !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total .bill-total-label,
+          body.print-business .business-print .bill-grand-total .bill-total-label {
+            font-size: 12pt !important;
+          }
+
+          body.print-customer .customer-print .bill-grand-total .bill-total-value,
+          body.print-business .business-print .bill-grand-total .bill-total-value {
+            font-size: 15pt !important;
+          }
+
+          body.print-customer .customer-print .bill-paid-amount,
+          body.print-business .business-print .bill-paid-amount {
+            padding: 2mm 2.8mm !important;
+          }
+
+          body.print-customer .customer-print .bill-paid-amount .bill-total-label,
+          body.print-business .business-print .bill-paid-amount .bill-total-label {
+            font-size: 10.5pt !important;
+          }
+
+          body.print-customer .customer-print .bill-paid-amount .bill-total-value,
+          body.print-business .business-print .bill-paid-amount .bill-total-value {
+            font-size: 12pt !important;
+          }
+
+          body.print-customer .customer-print .bill-closing-line,
+          body.print-business .business-print .bill-closing-line {
+            font-size: 8.5pt !important;
+            margin-top: 2mm !important;
+          }
+
+          body.print-customer .customer-print .bill-additional-notes,
+          body.print-business .business-print .bill-additional-notes {
+            font-size: 8pt !important;
           }
         }
 
@@ -3078,7 +3334,11 @@ function Sales() {
 
               <div className="relative z-10">
                 <BillHeader bill={lastBill} showGST={billPrintType === "gst"} />
-                <BillTable bill={lastBill} showGST={billPrintType === "gst"} />
+                <BillTable
+                  bill={lastBill}
+                  showGST={billPrintType === "gst"}
+                  products={products}
+                />
               </div>
             </section>
 
@@ -3242,7 +3502,47 @@ function getBillNetProfit(bill) {
   return Number((grossItemProfit - Number(bill.discount || 0)).toFixed(2));
 }
 
-function BillTable({ bill, showGST = true }) {
+function resolveBillItemWarranty(item, products = []) {
+  const productId =
+    item.productId?._id || item.productId?.id || item.productId;
+  const product = products.find(
+    (entry) => String(entry.id || entry._id) === String(productId)
+  );
+
+  const sizeId = item.sizeId?._id || item.sizeId?.id || item.sizeId;
+  const variantId = item.variantId?._id || item.variantId?.id || item.variantId;
+
+  const sizeRecord = product?.sizes?.find(
+    (size) => String(size.id || size._id) === String(sizeId)
+  );
+  const variantRecord = product?.variants?.find(
+    (variant) => String(variant.id || variant._id) === String(variantId)
+  );
+  const nestedSizeRecord = variantRecord?.sizes?.find(
+    (size) => String(size.id || size._id) === String(sizeId)
+  );
+
+  const candidates = [
+    item.warranty,
+    item.warrantyPeriod,
+    sizeRecord?.warranty,
+    sizeRecord?.warrantyPeriod,
+    nestedSizeRecord?.warranty,
+    nestedSizeRecord?.warrantyPeriod,
+    variantRecord?.warranty,
+    variantRecord?.warrantyPeriod,
+    product?.warranty,
+    product?.warrantyPeriod,
+  ];
+
+  const value = candidates.find(
+    (candidate) => candidate !== undefined && candidate !== null && String(candidate).trim() !== ""
+  );
+
+  return value === undefined ? "-" : String(value);
+}
+
+function BillTable({ bill, showGST = true, products = [] }) {
   const items = bill.items || [];
 
   const subtotal = Number(
@@ -3274,7 +3574,7 @@ function BillTable({ bill, showGST = true }) {
   return (
     <div className="relative z-10">
       <div className="overflow-hidden rounded-xl border border-[#003B22]">
-        <table className="w-full border-collapse text-left text-xs sm:text-sm">
+        <table className="bill-items-table w-full border-collapse text-left text-xs sm:text-sm">
           <thead>
             <tr className="bg-[#003B22] text-[#FFD75A]">
               <th className="p-2.5">#</th>
@@ -3321,7 +3621,9 @@ function BillTable({ bill, showGST = true }) {
                       .filter(Boolean)
                       .join(" / ") || "-"}
                   </td>
-                  <td className="p-2.5 font-semibold text-[#7A5A00]">{item.warranty || "-"}</td>
+                  <td className="p-2.5 font-semibold text-[#7A5A00]">
+                    {resolveBillItemWarranty(item, products)}
+                  </td>
 
                   <td className="p-2.5 text-center">{quantity}</td>
 
@@ -3341,20 +3643,39 @@ function BillTable({ bill, showGST = true }) {
         </table>
       </div>
 
-      {/* Evenly spaced bill details; Grand Total is the final, prominent right-aligned amount. */}
-      <div className="bill-summary-line mt-3 grid grid-cols-5 items-baseline gap-x-3 gap-y-2 border-t border-[#777] pt-2 text-[10px] leading-tight text-gray-800">
-        <div><span>Subtotal</span> <strong>{money(subtotal)}</strong></div>
-        <div><span>Discount</span> <strong>{money(discount)}</strong></div>
-        <div><span>{showGST ? "GST" : " "}</span> <strong>{showGST ? money(gstTotal) : ""}</strong></div>
-        <div className="font-semibold text-[#B42318]"><span>Balance</span> <strong>{money(balance)}</strong></div>
-        <div className="font-extrabold text-[#006B35]"><span>Paid</span> <strong>{money(paid)}</strong></div>
-      </div>
-      <div className="bill-grand-total mt-2 flex w-full items-center justify-end gap-4 border-t-2 border-[#003B16] pt-2 text-right text-[#003B16]">
-        <span className="bill-total-label text-sm font-extrabold">Grand Total</span>
-        <strong className="bill-total-value text-xl font-black tabular-nums">{money(grandTotal)}</strong>
+      {/* Compact right-side totals panel styled to match the supplied bill reference. */}
+      <div className="mt-2 flex justify-end">
+        <div className="w-full max-w-[78mm] overflow-hidden rounded-lg border border-[#333] bg-white text-[9px] text-black">
+          <div className="flex items-center justify-between border-b border-gray-300 px-2.5 py-1.5">
+            <span>Subtotal</span>
+            <strong>{money(subtotal)}</strong>
+          </div>
+          <div className="flex items-center justify-between border-b border-gray-300 px-2.5 py-1.5">
+            <span>Discount</span>
+            <strong>{money(discount)}</strong>
+          </div>
+          {showGST && (
+            <div className="flex items-center justify-between border-b border-gray-300 px-2.5 py-1.5">
+              <span>GST</span>
+              <strong>{money(gstTotal)}</strong>
+            </div>
+          )}
+          <div className="bill-grand-total flex items-center justify-between border-y border-gray-500 bg-[#e5e5e5] px-2.5 py-2 text-black">
+            <span className="bill-total-label text-[12px] font-black">Grand Total</span>
+            <strong className="bill-total-value text-[14px] font-black tabular-nums">{money(grandTotal)}</strong>
+          </div>
+          <div className="flex items-center justify-between border-b border-gray-300 px-2.5 py-1.5">
+            <span className="font-semibold">Balance Due</span>
+            <strong>{money(balance)}</strong>
+          </div>
+          <div className="bill-paid-amount flex items-center justify-between bg-[#f1f1f1] px-2.5 py-2">
+            <span className="bill-total-label text-[11px] font-extrabold">Paid Amount</span>
+            <strong className="bill-total-value text-[13px] font-black tabular-nums">{money(paid)}</strong>
+          </div>
+        </div>
       </div>
 
-      <div className="bill-closing-line mt-3 border-t border-gray-300 pt-2 text-center text-sm font-semibold text-gray-700">
+      <div className="bill-closing-line mt-2 border-t border-gray-300 pt-1.5 text-center text-[9px] font-semibold text-gray-700">
         Thank you for shopping with us!
       </div>
 
