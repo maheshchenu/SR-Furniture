@@ -83,6 +83,21 @@ const textOf = (value) =>
     ? value.name || value.label || ""
     : value || "";
 
+// Build one clean Variant value. Older bills may store the same Size / Type
+// in both variantName and sizeName, so remove duplicate labels before printing.
+const getBillItemVariantDisplay = (item) => {
+  const values = [item?.variantName, item?.sizeName, item?.color]
+    .map((value) => String(value ?? "").trim())
+    .filter(Boolean);
+
+  return values.filter(
+    (value, index) =>
+      values.findIndex(
+        (candidate) => candidate.toLowerCase() === value.toLowerCase()
+      ) === index
+  ).join(" / ") || "-";
+};
+
 // Company / brand of a product
 const getProductCompany = (product) =>
   String(
@@ -3136,9 +3151,7 @@ function Sales() {
                                   </td>
 
                                   <td className="p-3 text-[#6B7A6F]">
-                                    {[item.variantName, item.sizeName, item.color]
-                                      .filter(Boolean)
-                                      .join(" / ") || "-"}
+                                    {getBillItemVariantDisplay(item)}
                                   </td>
                                   <td className="p-3 font-semibold text-[#7A5A00]">{item.warranty || "-"}</td>
 
@@ -3286,9 +3299,7 @@ function Sales() {
                         <td>{itemIndex + 1}</td>
                         <td>{item.productName || item.name || "Product"}</td>
                         <td>
-                          {[item.variantName, item.sizeName, item.color]
-                            .filter(Boolean)
-                            .join(" / ") || "-"}
+                          {getBillItemVariantDisplay(item)}
                         </td>
                         <td className="font-semibold">{item.warranty || "-"}</td>
                         <td className="text-right">{Number(item.quantity || 0)}</td>
@@ -3617,9 +3628,7 @@ function BillTable({ bill, showGST = true, products = [] }) {
                   </td>
 
                   <td className="p-2.5">
-                    {[item.variantName, item.sizeName, item.color]
-                      .filter(Boolean)
-                      .join(" / ") || "-"}
+                    {getBillItemVariantDisplay(item)}
                   </td>
                   <td className="p-2.5 font-semibold text-[#7A5A00]">
                     {resolveBillItemWarranty(item, products)}
